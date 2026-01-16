@@ -330,6 +330,35 @@ impl Iterable for FilterKey {
     }
 }
 
+struct PackDocuments {
+    inner: Arc<dyn Iterable + 'static + Send + Sync>,
+    sequence_length: usize,
+    field: String,
+    pad_token: i64,
+    eos_token: i64,
+    buffer_size: usize,
+    drop_long: bool,
+    add_eos: bool,
+}
+
+impl Iterable for PackDocuments {
+    fn iter(&self) -> PyResult<StreamIter> {
+        let inner = self.inner.iter()?.stream;
+        let stream = yk::PackDocuments::new(
+            inner,
+            self.sequence_length,
+            self.field.clone(),
+            self.pad_token,
+            self.eos_token,
+            self.buffer_size,
+            self.drop_long,
+            self.add_eos,
+        )
+        .map_err(w)?;
+        Ok(StreamIter { stream: Box::new(stream) })
+    }
+}
+
 #[pyclass]
 struct StreamIter {
     stream: Box<dyn Stream + 'static + Send + Sync>,
@@ -518,6 +547,38 @@ impl YkIterable {
     #[pyo3(signature = (key, *, remove=false))]
     fn filter_key(&self, key: String, remove: bool) -> PyResult<Self> {
         let inner = FilterKey { inner: self.inner.clone(), key, remove };
+        Ok(Self { inner: Arc::new(inner) })
+    }
+
+    /// Packs multiple tokenized documents into fixed-length sequences using First Fit Decreasing
+    /// bin-packing algorithm. Documents are never split across sequence boundaries.
+    ///
+    /// Returns samples with:
+    /// - `field`: packed token sequence of shape (sequence_length,)
+    /// - `document_mask`: which document each token belongs to (0, 1, 2, ..., -1 for padding)
+    /// - `padding_mask`: 1 for real tokens, 0 for padding
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (sequence_length, *, field="text".to_string(), pad_token=0, eos_token, buffer_size=1000, drop_long=false, add_eos=true))]
+    fn pack_documents(
+        &self,
+        sequence_length: usize,
+        field: String,
+        pad_token: i64,
+        eos_token: i64,
+        buffer_size: usize,
+        drop_long: bool,
+        add_eos: bool,
+    ) -> PyResult<Self> {
+        let inner = PackDocuments {
+            inner: self.inner.clone(),
+            sequence_length,
+            field,
+            pad_token,
+            eos_token,
+            buffer_size,
+            drop_long,
+            add_eos,
+        };
         Ok(Self { inner: Arc::new(inner) })
     }
 }

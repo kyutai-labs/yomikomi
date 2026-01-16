@@ -8,6 +8,7 @@ pub mod error;
 pub mod filter_key;
 pub mod jsonl;
 pub mod layout;
+pub mod pack_documents;
 pub mod prefetch;
 pub mod shape;
 pub mod sliding_window;
@@ -23,6 +24,7 @@ pub use error::{Error, Result};
 pub use layout::Layout;
 pub use shape::Shape;
 pub use storage::{Scalar, Storage};
+pub use pack_documents::PackDocuments;
 pub use stream::{Sample, Stream};
 
 pub(crate) use strided_index::{StridedBlocks, StridedIndex};
